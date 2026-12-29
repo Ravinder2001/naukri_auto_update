@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Naukri headline</title>
+<style>
+:root { color-scheme: light dark; --bg:#f4f5f3; --card:#fff; --ink:#1c2321; --soft:#5b6663; --line:#dce0dd; --accent:#17604f; --on:#fff; --ok:#17604f; --bad:#b3261e; --warn:#8a5a00; }
+@media (prefers-color-scheme: dark) { :root { --bg:#141817; --card:#1d2321; --ink:#e8ecea; --soft:#9da9a5; --line:#333c39; --accent:#7fd0b8; --on:#10201b; --ok:#7fd0b8; --bad:#ff9d94; --warn:#f0c15c; } }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+main { max-width:960px; margin:0 auto; padding:32px 20px 64px; }
+h1 { font-size:22px; margin:0; } h2 { font-size:17px; margin:0 0 14px; }
+.top { display:flex; flex-wrap:wrap; gap:16px; align-items:flex-end; justify-content:space-between; margin-bottom:24px; }
+#status { font-size:28px; font-weight:650; line-height:1.25; margin:6px 0 0; } #detail { color:var(--soft); margin:4px 0 0; max-width:60ch; }
+.row { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+button { font:inherit; font-weight:550; padding:9px 16px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--ink); cursor:pointer; }
+button.main { background:var(--accent); border-color:var(--accent); color:var(--on); }
+button:disabled { opacity:.5; cursor:default; }
+button:focus-visible, input:focus-visible, summary:focus-visible { outline:3px solid var(--accent); outline-offset:2px; }
+section { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:20px; margin-bottom:20px; }
+.field { margin-bottom:16px; } .label { font-size:14px; color:var(--soft); margin-bottom:8px; }
+.time { display:flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; } .time input { font:inherit; border:0; background:none; color:inherit; padding:8px 4px 8px 10px; }
+.time button { border:0; border-radius:0; padding:8px 11px; color:var(--soft); }
+.day input { position:absolute; opacity:0; } .day { position:relative; }
+.day span { display:block; padding:8px 13px; border:1px solid var(--line); border-radius:8px; cursor:pointer; color:var(--soft); }
+.day input:checked + span { background:var(--accent); border-color:var(--accent); color:var(--on); } .day input:focus-visible + span { outline:3px solid var(--accent); outline-offset:2px; }
+#msg { min-height:24px; margin:0 0 12px; } #msg.bad { color:var(--bad); } #msg.ok { color:var(--ok); }
+details { border-top:1px solid var(--line); } summary { display:grid; grid-template-columns:150px 110px 1fr 1fr; gap:12px; padding:12px 2px; cursor:pointer; list-style:none; } summary::-webkit-details-marker { display:none; }
+.note { border-top:1px solid var(--line); padding:12px 2px; color:var(--soft); font-size:15px; }
+.when { font-variant-numeric:tabular-nums; } .soft { color:var(--soft); } .ok { color:var(--ok); } .failed { color:var(--bad); } .unsure { color:var(--warn); }
+dl { margin:0 0 14px; padding:0 2px; font-size:15px; overflow-wrap:anywhere; } dt { color:var(--soft); font-size:14px; } dd { margin:0 0 8px; }
+@media (max-width:640px) { summary { grid-template-columns:1fr 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="top">
+    <div><h1>Naukri headline</h1><p id="status">Loading…</p><p id="detail"></p></div>
+    <div class="row"><button id="run">Run now</button><button id="toggle" class="main">Stop</button></div>
+  </div>
+  <p id="msg" role="status"></p>
+  <section>
+    <h2>Schedule</h2>
+    <div class="field"><div class="label" id="tl">Times (<span id="tz"></span>)</div><div class="row" id="times" role="group" aria-labelledby="tl"></div></div>
+    <div class="field"><div class="label" id="dl">Days</div><div class="row" id="days" role="group" aria-labelledby="dl"></div></div>
+    <button id="save" disabled>Save schedule</button>
+  </section>
+  <section><h2>Log</h2><div id="runs"></div></section>
+</main>
+<script>
+const token = "__TOKEN__", $ = (id) => document.getElementById(id);
+const DAYS = ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
+let S = null, edited = false, shown = "";
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const say = (t, bad) => { $("msg").textContent = t; $("msg").className = bad ? "bad" : "ok"; };
+const nice = (slot) => { const d = new Date(slot + ":00Z"); return d.toLocaleString("en-IN", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }); };
+async function call(path, body) {
+  let r;
+  try { r = await fetch(path, { method: path === "/api/state" ? "GET" : "POST", headers: { "x-token": token }, body: body && JSON.stringify(body) }); }
+  catch { throw new Error("The dashboard has closed. Run “npm run dashboard” again. Your schedule is not affected."); }
+  const j = await r.json(); if (!r.ok) throw new Error(j.error); return j;
+}
+const change = () => { edited = true; $("save").disabled = false; $("save").className = "main"; };
+function addTime(v) {
+  const w = el("div", "time"), i = el("input"), x = el("button", "", "×");
+  i.type = "time"; i.step = 300; i.value = v; i.setAttribute("aria-label", "Run time"); i.oninput = change;
+  x.type = "button"; x.setAttribute("aria-label", "Remove this time"); x.onclick = () => { w.remove(); change(); };
+  w.append(i, x); $("times").insertBefore(w, $("add"));
+  return i;
+}
+function drawSchedule() {
+  $("times").replaceChildren(); const add = el("button", "", "Add time"); add.id = "add"; add.onclick = () => { addTime("12:00").focus(); change(); }; $("times").append(add);
+  S.times.forEach(addTime);
+  $("days").replaceChildren(...DAYS.map((d) => { const l = el("label", "day"), i = el("input"); i.type = "checkbox"; i.value = d; i.checked = S.days.includes(d); i.onchange = change; l.append(i, el("span", "", d)); return l; }));
+  $("save").disabled = true; $("save").className = "";
+}
+function drawRuns() {
+  const key = JSON.stringify(S.runs); if (key === shown) return; shown = key;
+  $("runs").replaceChildren(...(S.runs.length ? S.runs.map((r) => {
+    const d = new Date(r.at), when = isNaN(d) ? r.at : d.toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+    if (r.kind === "note") { const n = el("div", "note"); n.append(el("span", "when", when + "  "), r.save); return n; }
+    const box = el("details"), s = el("summary");
+    const ref = (r.refresh || "").split(" (")[0];
+    s.append(el("span", "when", when), el("span", "soft", !r.slot || r.slot === "manual" ? "by hand" : r.slot.slice(11) + " run"),
+      el("span", r.kind, { ok: "Headline saved", unsure: "Save not confirmed", failed: "Failed" }[r.kind]),
+      el("span", ref === "VERIFIED" ? "ok" : ref ? "unsure" : "soft", { VERIFIED: "Profile date moved", "NOT REGISTERED": "Profile date did not move", "NOT VERIFIED": "Profile date not known" }[ref] || ""));
+    const dl = el("dl"); for (const [k, v] of [["Result", r.save], ["Profile refresh", r.refresh], ["Headline before", r.before], ["Headline after", r.now]]) if (v) dl.append(el("dt", "", k), el("dd", "", v));
+    box.append(s, dl); return box;
+  }) : [el("p", "soft", "No runs yet.")]));
+}
+function draw(s) {
+  S = s; $("tz").textContent = s.timezone;
+  const [a, b] = s.running ? ["Running now", "A Brave window is open. If it asks you to log in to Naukri, do it there."]
+    : !s.installed ? ["Not set up", "In Terminal, run “npm run schedule” in the naukri_update folder to turn on daily runs."]
+    : s.stopped ? ["Stopped", "Nothing runs until you press Start."]
+    : s.paused ? ["Needs attention", "Runs are paused. Press “Run now”, and log in if Naukri asks. Reason: " + s.paused]
+    : ["On", s.next ? "Next run: " + nice(s.next) : ""];
+  $("status").textContent = a; $("status").className = a === "On" || a === "Running now" ? "ok" : "unsure"; $("detail").textContent = b;
+  $("toggle").textContent = s.stopped ? "Start" : "Stop"; $("toggle").disabled = !s.installed; $("run").disabled = s.running;
+  if (!edited) drawSchedule(); drawRuns();
+}
+async function act(path, done, body) { try { const s = await call(path, body); if (path === "/api/save") edited = false; draw(s); say(done); } catch (e) { say(e.message, true); } }
+$("toggle").onclick = () => S.stopped ? act("/api/start", "Started. Times that have already passed today are skipped.") : act("/api/stop", S.running ? "Stopped. The run in progress will finish." : "Stopped.");
+$("run").onclick = async () => { $("run").disabled = true; await act("/api/run", "Run started. The result appears in the log below."); setTimeout(refresh, 2500); };
+$("save").onclick = () => act("/api/save", "Schedule saved.", { times: [...$("times").querySelectorAll("input")].map((i) => i.value), days: [...$("days").querySelectorAll("input:checked")].map((i) => i.value) });
+let down = false;
+async function refresh() { try { const s = await call("/api/state"); const editing = $("times").contains(document.activeElement) || $("days").contains(document.activeElement); if (editing && !edited) { const e = edited; edited = true; draw(s); edited = e; } else draw(s); if (down) { down = false; say(""); } } catch (e) { down = true; say(e.message, true); } }
+refresh(); setInterval(refresh, 5000);
+</script>
+</body>
+</html>

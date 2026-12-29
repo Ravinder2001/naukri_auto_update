@@ -1,0 +1,30 @@
+{
+  "name": "naukri-auto-update",
+  "version": "1.0.0",
+  "main": "naukri-profile-refresh.js",
+  "scripts": {
+    "update": "node naukri-profile-refresh.js",
+    "dashboard": "node dashboard.js",
+    "dashboard:always": "bash setup-schedule.sh --dashboard-on",
+    "schedule": "bash setup-schedule.sh",
+    "status": "node mac-schedule.js --status",
+    "test": "node --test update.test.js mac-schedule.test.js",
+    "login": "node naukri-profile-refresh.js login"
+  },
+  "keywords": [
+    "naukri",
+    "playwright",
+    "automation"
+  ],
+  "license": "ISC",
+  "description": "Refreshes your Naukri resume headline on a schedule, on macOS",
+  "dependencies": {
+    "playwright-core": "^1.61.1"
+  },
+  "contributors": [
+    "Ankit Baghel (original naukri_update project)"
+  ],
+  "engines": {
+    "node": ">=20"
+  }
+}

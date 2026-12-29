@@ -1,0 +1,18 @@
+# your settings
+.env
+
+# your saved Naukri login: never share this
+.naukri-chrome-profile/
+
+# logs, screenshots and schedule state
+*.log
+*.png
+.naukri-last-run.json*
+.mac-schedule-state.json*
+.naukri-refresh.lock
+.schedule-stopped
+
+# other
+*.pdf
+node_modules/
+.DS_Store
